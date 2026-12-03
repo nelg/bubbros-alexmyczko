@@ -93,6 +93,13 @@ class Mode:
 
 class GraphicMode(Mode):
     prefix = 'dpy_'
+    launcher_only = False
+
+
+class NativeMode(GraphicMode):
+    # the Rust client (rust-client/): a separate program that only the
+    # web launcher starts; it is the launcher's default when installed
+    launcher_only = True
 
 
 class SoundMode(Mode):
@@ -102,6 +109,9 @@ class SoundMode(Mode):
 def graphicmodeslist():
     # The first one that works is the default.
     return [
+        NativeMode('native', 'Rust client (bubbros-client)',
+                   ['started by the web launcher instead of Client.py'],
+                   {'fullscreen': 'no', 'zoom': '100'}),
         GraphicMode('windows', 'MS Windows',
                     ['--fullscreen=yes    go full screen (Esc key to exit)',
                      '--transparency=yes  slightly transparent bubbles (default)',
@@ -150,11 +160,15 @@ def soundmodeslist():
         SoundMode('off', 'no sounds', []),
         ]
 
-def findmode(name, lst):
+def findmode(name, lst, launcher=False):
+    # launcher: True when choosing for the web launcher, which can also
+    # start the Rust client instead of Client.py
     if name is None:
         # find the first installed mode
         last_chance = None
         for info in lst:
+            if getattr(info, 'launcher_only', False) and not launcher:
+                continue
             err = info.imperror()
             if err:
                 continue

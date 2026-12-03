@@ -1,0 +1,54 @@
+name: rust-client
+
+# Builds the Rust client (rust-client/) for Linux, Windows and macOS.  The
+# binaries are attached to the workflow run as artifacts.
+
+on:
+  push:
+    paths:
+      - 'rust-client/**'
+      - '.github/workflows/rust-client.yml'
+  pull_request:
+    paths:
+      - 'rust-client/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            binary: bubbros-client
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            binary: bubbros-client.exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            binary: bubbros-client
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+            binary: bubbros-client
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: rust-client
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+          rustup default stable
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libx11-dev libxi-dev libgl1-mesa-dev
+      - name: Test
+        run: cargo test --release --target ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bubbros-client-${{ matrix.target }}
+          path: rust-client/target/${{ matrix.target }}/release/${{ matrix.binary }}

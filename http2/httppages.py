@@ -411,11 +411,24 @@ class PageServer:
             address = '%s:%s' % (host, port)
         else:
             address = host
-        script = os.path.join(LOCALDIR, os.pardir, 'display', 'Client.py')
-        script = no_quote_worries(script)
-        if m:
-            args.insert(0, '-m')
-        args = [script] + args + ['--', address]
+        dpy, snd = self.localmodes()
+        if dpy is not None and dpy.name == 'native':
+            # the Rust client is a separate program
+            if m:
+                raise HTTPRequestError("The Rust client cannot join "
+                                       "through the meta-server.  Choose "
+                                       "another client in the settings.")
+            import display.dpy_native
+            args = display.dpy_native.command(self.localoptions, address,
+                                              snd and snd.name)
+            python = False
+        else:
+            script = os.path.join(LOCALDIR, os.pardir, 'display', 'Client.py')
+            script = no_quote_worries(script)
+            if m:
+                args.insert(0, '-m')
+            args = [script] + args + ['--', address]
+            python = True
         if client_running():
             # one game window is enough, also for several players at this
             # computer: each one clicks on a free dragon in it
@@ -423,7 +436,7 @@ class PageServer:
                  'Close it to join another game.')
             raise_client()
         else:
-            schedule_launch(args)
+            schedule_launch(args, python)
             s = 'Connecting to %s.' % address
         # back to this page, where "Stop this program" is, and not to a
         # page that joins again when reloaded
@@ -520,7 +533,7 @@ class PageServer:
                 mode = display.modes.findmode(name, lst)
             except KeyError:
                 try:
-                    mode = display.modes.findmode(None, lst)
+                    mode = display.modes.findmode(None, lst, launcher=True)
                 except KeyError as e:
                     print(str(e), file=sys.stderr)  # no mode!
                     mode = None
@@ -694,6 +707,7 @@ def main(Game, save_url_to=None, quiet=0):
 
 
 client_pid = None    # the game window we started, while it runs
+client_is_python = True   # Client.py, or else the Rust client
 
 def client_running():
     """Is the game window we started still open?  Also collects it when
@@ -713,7 +727,9 @@ def client_running():
 def raise_client():
     """Ask the game window we started to come to the front."""
     import signal
-    if client_pid is not None and hasattr(signal, 'SIGUSR1'):
+    # (only Client.py handles SIGUSR1: it would stop the Rust client)
+    if (client_pid is not None and client_is_python and
+            hasattr(signal, 'SIGUSR1')):
         try:
             os.kill(client_pid, signal.SIGUSR1)
         except OSError:
@@ -732,28 +748,34 @@ def close_client():
             pass
         client_pid = None
 
-def schedule_launch(args):
-    httpserver.actions_when_finished.append(lambda args=args: launch(args))
+def schedule_launch(args, python=True):
+    httpserver.actions_when_finished.append(
+        lambda args=args, python=python: launch(args, python))
 
-def launch(args):
-    global client_pid
+def launch(args, python=True):
+    # python: args[0] is a Python script to run with this interpreter;
+    # otherwise args[0] is a program (the Rust client)
+    global client_pid, client_is_python
     print('Running client ->  ', ' '.join(args))
-    args.insert(0, sys.executable)
+    client_is_python = python
+    if python:
+        args.insert(0, sys.executable)
+    program = args[0]
     if hasattr(os, 'posix_spawn'):
-        client_pid = os.posix_spawn(sys.executable, args, os.environ)
+        client_pid = os.posix_spawn(program, args, os.environ)
         return
     # fall-back
     if sys.platform == 'win32':
         # (quoting sucks on Windows) ** 42
         args[0] = '"%s"' % (args[0],)
     if hasattr(os, 'P_DETACH'):
-        os.spawnv(os.P_DETACH, sys.executable, args)
+        os.spawnv(os.P_DETACH, program, args)
         return
     if hasattr(os, 'P_NOWAITO'):
         mode = os.P_NOWAITO
     else:
         mode = os.P_NOWAIT
-    client_pid = os.spawnv(mode, sys.executable, args)
+    client_pid = os.spawnv(mode, program, args)
 
 if sys.platform != "win32":
     def no_quote_worries(s):
