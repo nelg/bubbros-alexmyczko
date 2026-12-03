@@ -12,12 +12,13 @@
 #   bubbros-portable         only the Rust client, with that server built in:
 #                            one file, no Python needed
 # The build and installation steps are in packing/linux/ (shared with the
-# RPM packages).  makepkg builds the latest commit of the repository;
+# RPM packages).  makepkg builds the latest commit of the repository
+# (version: last release tag .r commits since .g commit);
 # packing/arch/ is not needed next to it.
 
 pkgbase=bubbros
 pkgname=('bubbros-python' 'bubbros-server-portable' 'bubbros-portable')
-pkgver=r0
+pkgver=0
 pkgrel=1
 pkgdesc="Bubble Bobble clone for up to 10 players"
 arch=('x86_64')
@@ -40,7 +41,12 @@ _srcdir() {
 
 pkgver() {
   cd "$(_srcdir)"
-  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+  # the last release tag (2.4...), the commits since, and this commit
+  if d=$(git describe --long --tags --match '[0-9]*' 2>/dev/null); then
+    echo "$d" | sed 's/-\([0-9]*\)-g/.r\1.g/'
+  else
+    printf "0.r%s.g%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+  fi
 }
 
 prepare() {

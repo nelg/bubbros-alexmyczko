@@ -14,7 +14,8 @@
 #   rpmbuild -ba --define "variant portable" packing/rpm/bubbros.spec
 # with the source tarball (Source0, e.g. from "git archive
 # --prefix=bubbros-VERSION/ HEAD") in SOURCES; set the version with
-# --define "pkgversion ..." (default: 0).  The workflow
+# --define "pkgversion ..." (default: 0; the workflow uses the last
+# release tag, the commits since and the commit, as in 2.4^39.gite9a6cca).  The workflow
 # .github/workflows/linux-packages.yml does all this.  The build needs network
 # access: cargo downloads the Rust client's dependencies (vendor them
 # with "cargo vendor" for offline builders), and pip installs PyInstaller

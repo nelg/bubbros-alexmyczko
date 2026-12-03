@@ -47,7 +47,12 @@ jobs:
         id: version
         run: |
           git config --global --add safe.directory "$PWD"
-          version=0^$(git log -1 --format=%cd --date=format:%Y%m%d)git$(git rev-parse --short HEAD)
+          # the last release tag (2.4...), the commits since, and this commit
+          if d=$(git describe --long --tags --match '[0-9]*'); then
+            version=$(echo "$d" | sed 's/-\([0-9]*\)-g/^\1.git/')
+          else
+            version=0^$(git rev-list --count HEAD).git$(git rev-parse --short HEAD)
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           mkdir -p ~/rpmbuild/SOURCES
           git archive --prefix=bubbros-$version/ \
@@ -62,20 +67,20 @@ jobs:
         run: |
           smoke=packing/pyinstaller/smoke_test.py
           # (RPMS/x86_64 on Fedora, RPMS/znver1 or similar on OpenMandriva)
-          rpms=$(dirname $(ls ~/rpmbuild/RPMS/*/bubbros-python-0*.rpm))
-          dnf install -y ${{ matrix.repos }} $rpms/bubbros-python-0*.rpm
+          rpms=$(dirname $(ls ~/rpmbuild/RPMS/*/bubbros-python-[0-9]*.rpm))
+          dnf install -y ${{ matrix.repos }} $rpms/bubbros-python-[0-9]*.rpm
           bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
           python3 -c "import sys; sys.path.insert(0, '/usr/share/bubbros'); import common.msgstruct, display.pclient"
           python3 $smoke --level=/usr/share/bubbros/bubbob/levels/Arena.bin bubnbros-server
           dnf remove -y bubbros-python
-          dnf install -y $rpms/bubbros-server-portable-0*.rpm
+          dnf install -y $rpms/bubbros-server-portable-[0-9]*.rpm
           python3 $smoke bubnbros-server
           bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
           dnf remove -y bubbros-server-portable
-          dnf install -y $rpms/bubbros-portable-0*.rpm
+          dnf install -y $rpms/bubbros-portable-[0-9]*.rpm
           bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
           mkdir -p dist
-          for f in $rpms/bubbros-*-0*.rpm; do
+          for f in $rpms/bubbros-*-[0-9]*.rpm; do
             b=$(basename "$f" .rpm); cp "$f" "dist/$b.${{ matrix.tag }}.rpm"
           done
       - uses: actions/upload-artifact@v4
@@ -110,20 +115,20 @@ jobs:
         run: |
           smoke=packing/pyinstaller/smoke_test.py
           pkgs=/home/builder/build
-          pacman -U --noconfirm $pkgs/bubbros-python-r*.pkg.tar.zst
+          pacman -U --noconfirm $pkgs/bubbros-python-[0-9]*.pkg.tar.zst
           bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
           python3 -c "import sys; sys.path.insert(0, '/usr/share/bubbros'); import common.msgstruct, display.pclient"
           python3 $smoke --level=/usr/share/bubbros/bubbob/levels/Arena.bin bubnbros-server
           pacman -Rns --noconfirm bubbros-python
-          pacman -U --noconfirm $pkgs/bubbros-server-portable-r*.pkg.tar.zst
+          pacman -U --noconfirm $pkgs/bubbros-server-portable-[0-9]*.pkg.tar.zst
           python3 $smoke bubnbros-server
           bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
           pacman -Rns --noconfirm bubbros-server-portable
-          pacman -U --noconfirm $pkgs/bubbros-portable-r*.pkg.tar.zst
+          pacman -U --noconfirm $pkgs/bubbros-portable-[0-9]*.pkg.tar.zst
           bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
           mkdir -p dist
-          for f in $pkgs/bubbros-python-r*.pkg.tar.zst $pkgs/bubbros-server-portable-r*.pkg.tar.zst \
-                   $pkgs/bubbros-portable-r*.pkg.tar.zst; do
+          for f in $pkgs/bubbros-python-[0-9]*.pkg.tar.zst $pkgs/bubbros-server-portable-[0-9]*.pkg.tar.zst \
+                   $pkgs/bubbros-portable-[0-9]*.pkg.tar.zst; do
             cp "$f" dist/
           done
       - uses: actions/upload-artifact@v4
