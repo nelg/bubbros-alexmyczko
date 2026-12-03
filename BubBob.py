@@ -14,10 +14,9 @@ if __name__ == '__main__':
     LOCALDIR = sys.argv[0]
 else:
     LOCALDIR = __file__
-try:
-    LOCALDIR = os.readlink(LOCALDIR)
-except:
-    pass
+# follow symlinks such as /usr/bin/bubnbros-server, also relative ones
+# (OpenMandriva's and Debian's packages make them relative)
+LOCALDIR = os.path.realpath(LOCALDIR)
 sys.argv[0] = os.path.abspath(LOCALDIR)
 LOCALDIR = os.path.dirname(sys.argv[0])
 # ----------
