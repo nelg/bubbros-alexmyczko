@@ -12,6 +12,16 @@ LOCALDIR = os.path.dirname(os.path.abspath(__file__))
 EXE = sys.platform == 'win32' and '.exe' or ''
 
 
+def is_program(path):
+    """A compiled program, not a script: Debian's package installs the
+    Python client as 'bubbros-client'."""
+    try:
+        with open(path, 'rb') as f:
+            return f.read(2) != b'#!'
+    except OSError:
+        return False
+
+
 def find_binary():
     """Where is the Rust client?  $BUBNBROS_NATIVE, then
     'bubbros-client' on the PATH (the Linux packages; 'bubbros-native'
@@ -21,7 +31,7 @@ def find_binary():
         return path
     for name in ('bubbros-client', 'bubbros-native'):
         path = shutil.which(name)
-        if path:
+        if path and is_program(path):
             return path
     path = os.path.join(LOCALDIR, os.pardir, 'rust-client', 'target',
                         'release', 'bubbros-client' + EXE)
