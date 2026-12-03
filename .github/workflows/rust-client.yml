@@ -7,12 +7,15 @@ name: rust-client
 #   bubbros-portable-TARGET          the Rust client (rust-client/) with
 #                                    that server built in, for playing
 #                                    alone: one file, no Python needed
+#   bubbros-web                      the Rust client for web browsers, with
+#                                    the game server running in the page
 
 on:
   push:
     paths:
       - 'rust-client/**'
       - 'packing/pyinstaller/**'
+      - 'packing/web/**'
       - 'bubbob/**'
       - 'common/**'
       - 'http2/**'
@@ -115,3 +118,25 @@ jobs:
           path: |
             rust-client/dist/bubbros-portable-*.*
             rust-client/dist/bubbros-server-portable-*.*
+
+  # web: the Rust client for web browsers, with the game server running
+  # in the page (Pyodide); see rust-client/README.md
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown
+          rustup default stable
+      - name: Build
+        working-directory: rust-client
+        run: |
+          sh web/build.sh
+          cd dist
+          cp -r web bubbros-web
+          zip -qr bubbros-web.zip bubbros-web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bubbros-web
+          path: rust-client/dist/bubbros-web.zip
