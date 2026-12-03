@@ -178,3 +178,6 @@ cython_debug/
 /display/windows/*.ncb
 /display/windows/*.opt
 /display/windows/*.plg
+
+# the RPM package (not a PyInstaller spec)
+!/packing/rpm/bubbros.spec

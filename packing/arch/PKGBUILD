@@ -1,0 +1,112 @@
+# Contributor: Glen Ogilvie <nelg at users dot noreply dot github dot com>
+# Contributor: Michael Straube <straubem at gmx dot de>
+# Contributor: carstene1ns <url/mail: arch carsten-teibes de>
+# Contributor: Vitaly Bogdanov <vsbogd at gmail dot com>
+# Contributor: Allan McRae <mcrae_allan@hotmail.com>
+
+# Three packages, which conflict with each other (install one):
+#   bubbros-python           the game on the system's Python, with all the
+#                            clients, including the Rust client
+#   bubbros-server-portable  the game server as one executable with its own
+#                            Python (PyInstaller), and the Rust client
+#   bubbros-portable         only the Rust client, with that server built in:
+#                            one file, no Python needed
+# The build and installation steps are in packing/linux/ (shared with the
+# RPM packages).  makepkg builds the latest commit of the repository;
+# packing/arch/ is not needed next to it.
+
+pkgbase=bubbros
+pkgname=('bubbros-python' 'bubbros-server-portable' 'bubbros-portable')
+pkgver=r0
+pkgrel=1
+pkgdesc="Bubble Bobble clone for up to 10 players"
+arch=('x86_64')
+license=('MIT' 'LicenseRef-Artistic')
+url="https://github.com/alexmyczko/bubbros"
+# python-pip: PyInstaller is installed with pip in prepare() (not packaged)
+makedepends=('git' 'imagemagick' 'python' 'python-setuptools' 'python-pip'
+             'cargo' 'libx11' 'libxext' 'libxrender' 'alsa-lib' 'libglvnd' 'libxi')
+options=('!makeflags')
+source=("bubbros::git+https://github.com/alexmyczko/bubbros.git")
+sha256sums=('SKIP')
+
+# libraries of the Rust client
+_rust_depends=('alsa-lib' 'libglvnd' 'libxi' 'libx11')
+_rust_optdepends=('pulseaudio-alsa: Rust client sound through PulseAudio')
+
+_srcdir() {
+  echo "$srcdir/bubbros"
+}
+
+pkgver() {
+  cd "$(_srcdir)"
+  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+}
+
+prepare() {
+  cd "$(_srcdir)"
+  # the Rust client's dependencies
+  export RUSTUP_TOOLCHAIN=stable
+  (cd rust-client && cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')")
+  # PyInstaller, for the server-portable and portable packages
+  python -m venv "$srcdir/pyinstaller-venv"
+  "$srcdir/pyinstaller-venv/bin/python" -m pip install --quiet pyinstaller
+}
+
+build() {
+  cd "$(_srcdir)"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  PYTHON=python PYINSTALLER_PYTHON="$srcdir/pyinstaller-venv/bin/python" \
+    CARGO_FLAGS=--frozen sh packing/linux/build.sh
+}
+
+check() {
+  cd "$(_srcdir)/rust-client"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo test --frozen --release
+}
+
+_licenses() {
+  install -Dm644 -t "$pkgdir/usr/share/licenses/$pkgname" LICENSE.txt artistic.txt RELICENSING-PERMISSIONS.md
+}
+
+package_bubbros-python() {
+  pkgdesc="Bubble Bobble clone for up to 10 players (on the system's Python, all clients)"
+  # python + pygame: server, web launcher and Python client
+  # libx11/libxext/libxrender: X display driver of the Python client
+  depends=('python' 'python-pygame' 'libxext' 'libxrender' "${_rust_depends[@]}")
+  optdepends=('python-gobject: GTK 3 frontend for the client'
+              'gtk3: GTK 3 frontend for the client'
+              'python-cairo: GTK 3 frontend for the client'
+              'java-runtime: Java applet frontend for the client'
+              "${_rust_optdepends[@]}")
+  provides=('bubbros')
+  conflicts=('bubbros' 'bubbros-server-portable' 'bubbros-portable')
+  replaces=('bubbros')
+  cd "$(_srcdir)"
+  PYTHON=python sh packing/linux/install.sh python "$pkgdir"
+  _licenses
+}
+
+package_bubbros-server-portable() {
+  pkgdesc="Bubble Bobble clone for up to 10 players (portable server with its own Python, Rust client)"
+  depends=('zlib' "${_rust_depends[@]}")
+  optdepends=("${_rust_optdepends[@]}")
+  provides=('bubbros')
+  conflicts=('bubbros' 'bubbros-python' 'bubbros-portable')
+  cd "$(_srcdir)"
+  sh packing/linux/install.sh server-portable "$pkgdir"
+  _licenses
+}
+
+package_bubbros-portable() {
+  pkgdesc="Bubble Bobble clone for up to 10 players (portable: one Rust client with the server built in)"
+  depends=('zlib' "${_rust_depends[@]}")
+  optdepends=("${_rust_optdepends[@]}")
+  provides=('bubbros')
+  conflicts=('bubbros' 'bubbros-python' 'bubbros-server-portable')
+  cd "$(_srcdir)"
+  sh packing/linux/install.sh portable "$pkgdir"
+  _licenses
+}

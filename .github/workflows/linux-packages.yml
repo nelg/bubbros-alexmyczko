@@ -1,0 +1,132 @@
+name: linux-packages
+
+# Builds the Linux distribution packages from packing/rpm/bubbros.spec
+# (Fedora, OpenMandriva) and packing/arch/PKGBUILD (Arch Linux):
+# bubbros-python, bubbros-server-portable and bubbros-portable, which
+# conflict with each other.  Each one is installed (in turn) and checked.
+# The packages are attached to the workflow run as artifacts.
+
+on:
+  push:
+    paths:
+      - 'packing/**'
+      - '.github/workflows/linux-packages.yml'
+  workflow_dispatch:
+
+jobs:
+  rpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: 'fedora:latest'
+            tag: fedora
+            optional: false
+            repos: ''
+          - image: 'openmandriva/cooker:latest'
+            tag: openmandriva
+            optional: true
+            # pygame (python-pygame) is in OpenMandriva's "unsupported"
+            # repository, which the container image does not define
+            repos: '--repofrompath=omv-unsupported,https://abf-downloads.openmandriva.org/cooker/repository/x86_64/unsupported/release/'
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    continue-on-error: ${{ matrix.optional }}
+    steps:
+      - name: Install the build tools
+        run: dnf install -y git rpm-build 'dnf-command(builddep)' tar gzip
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Install the build dependencies
+        run: |
+          for v in python server-portable portable; do
+            dnf builddep -y --define "variant $v" packing/rpm/bubbros.spec
+          done
+      - name: Make the source tarball
+        id: version
+        run: |
+          git config --global --add safe.directory "$PWD"
+          version=0^$(git log -1 --format=%cd --date=format:%Y%m%d)git$(git rev-parse --short HEAD)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          mkdir -p ~/rpmbuild/SOURCES
+          git archive --prefix=bubbros-$version/ \
+            -o ~/rpmbuild/SOURCES/bubbros-$version.tar.gz HEAD
+      - name: Build
+        run: |
+          for v in python server-portable portable; do
+            rpmbuild -bb --define "variant $v" \
+              --define "pkgversion ${{ steps.version.outputs.version }}" packing/rpm/bubbros.spec
+          done
+      - name: Install and check each package
+        run: |
+          smoke=packing/pyinstaller/smoke_test.py
+          # (RPMS/x86_64 on Fedora, RPMS/znver1 or similar on OpenMandriva)
+          rpms=$(dirname $(ls ~/rpmbuild/RPMS/*/bubbros-python-0*.rpm))
+          dnf install -y ${{ matrix.repos }} $rpms/bubbros-python-0*.rpm
+          bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
+          python3 -c "import sys; sys.path.insert(0, '/usr/share/bubbros'); import common.msgstruct, display.pclient"
+          python3 $smoke --level=/usr/share/bubbros/bubbob/levels/Arena.bin bubnbros-server
+          dnf remove -y bubbros-python
+          dnf install -y $rpms/bubbros-server-portable-0*.rpm
+          python3 $smoke bubnbros-server
+          bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
+          dnf remove -y bubbros-server-portable
+          dnf install -y $rpms/bubbros-portable-0*.rpm
+          bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
+          mkdir -p dist
+          for f in $rpms/bubbros-*-0*.rpm; do
+            b=$(basename "$f" .rpm); cp "$f" "dist/$b.${{ matrix.tag }}.rpm"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bubbros-${{ matrix.tag }}
+          path: dist/*.rpm
+
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install the build tools
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git sudo python
+          useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build
+        run: |
+          build=/home/builder/build
+          mkdir -p $build
+          cp packing/arch/PKGBUILD $build/
+          # build this commit, instead of the latest one on GitHub
+          sed -i "s|^source=.*|source=(\"bubbros::git+file://$GITHUB_WORKSPACE#commit=$GITHUB_SHA\")|" $build/PKGBUILD
+          chown -R builder: $build
+          chmod -R a+rX "$GITHUB_WORKSPACE"
+          sudo -u builder git config --global --add safe.directory '*'
+          cd $build && sudo -u builder makepkg -s --noconfirm
+      - name: Install and check each package
+        run: |
+          smoke=packing/pyinstaller/smoke_test.py
+          pkgs=/home/builder/build
+          pacman -U --noconfirm $pkgs/bubbros-python-r*.pkg.tar.zst
+          bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
+          python3 -c "import sys; sys.path.insert(0, '/usr/share/bubbros'); import common.msgstruct, display.pclient"
+          python3 $smoke --level=/usr/share/bubbros/bubbob/levels/Arena.bin bubnbros-server
+          pacman -Rns --noconfirm bubbros-python
+          pacman -U --noconfirm $pkgs/bubbros-server-portable-r*.pkg.tar.zst
+          python3 $smoke bubnbros-server
+          bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
+          pacman -Rns --noconfirm bubbros-server-portable
+          pacman -U --noconfirm $pkgs/bubbros-portable-r*.pkg.tar.zst
+          bubbros-client --help > /tmp/help.txt && grep -q 'Rust client' /tmp/help.txt
+          mkdir -p dist
+          for f in $pkgs/bubbros-python-r*.pkg.tar.zst $pkgs/bubbros-server-portable-r*.pkg.tar.zst \
+                   $pkgs/bubbros-portable-r*.pkg.tar.zst; do
+            cp "$f" dist/
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bubbros-arch
+          path: dist/*.pkg.tar.zst
