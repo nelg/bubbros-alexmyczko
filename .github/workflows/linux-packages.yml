@@ -4,14 +4,20 @@ name: linux-packages
 # (Fedora, OpenMandriva) and packing/arch/PKGBUILD (Arch Linux):
 # bubbros-python, bubbros-server-portable and bubbros-portable, which
 # conflict with each other.  Each one is installed (in turn) and checked.
-# The packages are attached to the workflow run as artifacts.
+# The packages are attached to the workflow run as artifacts and, when a
+# release tag (2.5...) is pushed, to its GitHub release.
 
 on:
   push:
     paths:
       - 'packing/**'
       - '.github/workflows/linux-packages.yml'
+    tags:
+      - '[0-9]*'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   rpm:
@@ -48,7 +54,9 @@ jobs:
         run: |
           git config --global --add safe.directory "$PWD"
           # the last release tag (2.4...), the commits since, and this commit
-          if d=$(git describe --long --tags --match '[0-9]*'); then
+          if d=$(git describe --exact-match --tags --match '[0-9]*' 2>/dev/null); then
+            version=$d          # a release
+          elif d=$(git describe --long --tags --match '[0-9]*'); then
             version=$(echo "$d" | sed 's/-\([0-9]*\)-g/^\1.git/')
           else
             version=0^$(git rev-list --count HEAD).git$(git rev-parse --short HEAD)
@@ -87,6 +95,12 @@ jobs:
         with:
           name: bubbros-${{ matrix.tag }}
           path: dist/*.rpm
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.rpm
 
   arch:
     runs-on: ubuntu-latest
@@ -135,3 +149,9 @@ jobs:
         with:
           name: bubbros-arch
           path: dist/*.pkg.tar.zst
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.pkg.tar.zst

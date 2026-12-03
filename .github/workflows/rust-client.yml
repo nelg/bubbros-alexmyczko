@@ -1,7 +1,8 @@
 name: rust-client
 
 # Builds, for Linux, Windows and macOS, attached to the workflow run as
-# artifacts:
+# artifacts and, when a release tag (2.5...) is pushed, to its GitHub
+# release:
 #   bubbros-server-portable-TARGET   the game server as one executable with
 #                                    its own Python (PyInstaller)
 #   bubbros-portable-TARGET          the Rust client (rust-client/) with
@@ -21,11 +22,16 @@ on:
       - 'http2/**'
       - 'display/**'
       - '.github/workflows/rust-client.yml'
+    tags:
+      - '[0-9]*'
   pull_request:
     paths:
       - 'rust-client/**'
       - 'packing/pyinstaller/**'
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -118,6 +124,13 @@ jobs:
           path: |
             rust-client/dist/bubbros-portable-*.*
             rust-client/dist/bubbros-server-portable-*.*
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            rust-client/dist/bubbros-portable-*.*
+            rust-client/dist/bubbros-server-portable-*.*
 
   # web: the Rust client for web browsers, with the game server running
   # in the page (Pyodide); see rust-client/README.md
@@ -140,3 +153,8 @@ jobs:
         with:
           name: bubbros-web
           path: rust-client/dist/bubbros-web.zip
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: rust-client/dist/bubbros-web.zip
