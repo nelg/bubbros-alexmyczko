@@ -89,7 +89,7 @@ The client is an ordinary Cargo project with no build script of its own:
 on every platform it is
 
 ```bash
-cd bub-n-bros/rust-client
+cd rust-client
 cargo build --release
 ```
 

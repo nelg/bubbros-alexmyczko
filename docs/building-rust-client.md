@@ -8,7 +8,7 @@ and do not need any of this.
 Whatever the platform, the build itself is always the same two commands:
 
 ```bash
-cd bub-n-bros/rust-client
+cd rust-client
 cargo build --release
 ```
 
@@ -50,7 +50,7 @@ Use a current stable Rust (the client is developed with Rust 1.99).
 3. Build:
 
    ```bash
-   cd bub-n-bros/rust-client
+   cd rust-client
    cargo build --release
    ./target/release/bubbros-client --help
    ```
@@ -72,7 +72,7 @@ newer.
    PATH), then:
 
    ```bat
-   cd bub-n-bros\rust-client
+   cd rust-client
    cargo build --release
    target\release\bubbros-client.exe --help
    ```
@@ -89,7 +89,7 @@ With rustup and the MinGW-w64 compiler installed (`mingw-w64-gcc` on Arch,
 
 ```bash
 rustup target add x86_64-pc-windows-gnu
-cd bub-n-bros/rust-client
+cd rust-client
 cargo build --release --target x86_64-pc-windows-gnu
 # -> target/x86_64-pc-windows-gnu/release/bubbros-client.exe
 ```
@@ -114,7 +114,7 @@ target; use rustup for this.)
 3. Build:
 
    ```bash
-   cd bub-n-bros/rust-client
+   cd rust-client
    cargo build --release
    ./target/release/bubbros-client --help
    ```
@@ -151,9 +151,7 @@ changes:
 | `x86_64-apple-darwin` | Intel Macs |
 
 Each run keeps the binaries as downloadable *artifacts* (on the run's page
-under the repository's **Actions** tab), and when a tag starting with `v`
-is pushed (for example `v2.2.0`), they are also attached to the GitHub
-release for that tag as `.tar.gz` / `.zip` files.
+under the repository's **Actions** tab).
 
 ## Troubleshooting
 
