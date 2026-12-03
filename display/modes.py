@@ -1,4 +1,10 @@
-import sys
+import sys, os
+
+# Builds with only the Rust client (the PyInstaller game server, see
+# packing/pyinstaller/build_server.py --rust-client-only) have this file
+# next to this module: the web launcher then offers no other client.
+RUST_CLIENT_ONLY = os.path.exists(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rust-client-only'))
 
 KeyPressed  = 2
 KeyReleased = 3
@@ -106,12 +112,17 @@ class SoundMode(Mode):
     prefix = 'snd_'
 
 
+def nativemode():
+    return NativeMode('native', 'Rust client (bubbros-client)',
+                      ['started by the web launcher instead of Client.py'],
+                      {'fullscreen': 'no', 'zoom': '100'})
+
 def graphicmodeslist():
     # The first one that works is the default.
+    if RUST_CLIENT_ONLY:
+        return [nativemode()]
     return [
-        NativeMode('native', 'Rust client (bubbros-client)',
-                   ['started by the web launcher instead of Client.py'],
-                   {'fullscreen': 'no', 'zoom': '100'}),
+        nativemode(),
         GraphicMode('windows', 'MS Windows',
                     ['--fullscreen=yes    go full screen (Esc key to exit)',
                      '--transparency=yes  slightly transparent bubbles (default)',
@@ -144,6 +155,11 @@ def graphicmodeslist():
         ]
 
 def soundmodeslist():
+    if RUST_CLIENT_ONLY:
+        return [
+            SoundMode('native', "the Rust client's own sound and music", []),
+            SoundMode('off', 'no sounds', []),
+            ]
     return [
         # The first one that works is the default; in the same order as
         # graphicmodeslist(), so that both defaults are Windows or pygame

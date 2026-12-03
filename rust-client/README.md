@@ -75,11 +75,27 @@ same on purpose; `--level=NAME` (and `--unlimited-lives`) skip the
 screen.  With any other argument
 (an address, `--fullscreen`...), the client never starts a server.
 
-The server is the normal Python game server: the client runs a
-`bubbros-server` (as Debian installs it) or `bubnbros-server` program found
-next to it or on the PATH, or `bubbob/bb.py` with `python3`.  It can also
-carry the server inside itself (see `build.rs` and the
-`BUBNBROS_SERVER_BINARY` variable), so that nobody needs Python installed.
+The server is the normal Python game server.  It can be packaged as one
+program with PyInstaller (`packing/pyinstaller/`), so nobody needs Python
+installed:
+
+* the `bubbros-portable` downloads built by the GitHub workflow have it
+  **built in**: on first use it is unpacked into the cache folder (about
+  25 MB);
+* otherwise (a plain `cargo build`), the client runs a `bubbros-server`
+  (as Debian installs it) or `bubnbros-server` program found next to it
+  or on the PATH, or `bubbob/bb.py` with `python3`.
+
+To build a client with the server inside, build the server first, then
+point `BUBNBROS_SERVER_BINARY` at it:
+
+```bash
+pip install pyinstaller
+python3 packing/pyinstaller/build_server.py --rust-client-only
+cd rust-client
+BUBNBROS_SERVER_BINARY=$PWD/../packing/pyinstaller/dist/bubnbros-server \
+    cargo build --release
+```
 
 The server's messages go to `play-alone-server.log` in the cache folder.
 

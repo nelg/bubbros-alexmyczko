@@ -1,16 +1,27 @@
 name: rust-client
 
-# Builds the Rust client (rust-client/) for Linux, Windows and macOS.  The
-# binaries are attached to the workflow run as artifacts.
+# Builds, for Linux, Windows and macOS, attached to the workflow run as
+# artifacts:
+#   bubbros-server-portable-TARGET   the game server as one executable with
+#                                    its own Python (PyInstaller)
+#   bubbros-portable-TARGET          the Rust client (rust-client/) with
+#                                    that server built in, for playing
+#                                    alone: one file, no Python needed
 
 on:
   push:
     paths:
       - 'rust-client/**'
+      - 'packing/pyinstaller/**'
+      - 'bubbob/**'
+      - 'common/**'
+      - 'http2/**'
+      - 'display/**'
       - '.github/workflows/rust-client.yml'
   pull_request:
     paths:
       - 'rust-client/**'
+      - 'packing/pyinstaller/**'
   workflow_dispatch:
 
 jobs:
@@ -22,21 +33,50 @@ jobs:
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
             binary: bubbros-client
+            server: bubnbros-server
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             binary: bubbros-client.exe
+            server: bubnbros-server.exe
           - os: macos-latest
             target: aarch64-apple-darwin
             binary: bubbros-client
+            server: bubnbros-server
           - os: macos-15-intel
             target: x86_64-apple-darwin
             binary: bubbros-client
+            server: bubnbros-server
     runs-on: ${{ matrix.os }}
     defaults:
       run:
         working-directory: rust-client
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      # Linux: not with setup-python's Python, which is compiled for
+      # newer processors (it needs BMI2: "illegal instruction" on CPUs
+      # before Intel Haswell / AMD Excavator).  The Docker python image is
+      # built for any x86-64 and links against an older glibc (Debian 12).
+      - name: Build the game server with PyInstaller (Linux)
+        if: runner.os == 'Linux'
+        working-directory: .
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp python:3.14-bookworm sh -c '
+              python -m pip install --quiet --user pyinstaller &&
+              ! objdump -d /usr/local/lib/libpython3*.so.1.0 | grep -qE "\b(rorx|shlx|shrx|sarx)" &&
+              python packing/pyinstaller/build_server.py --rust-client-only'
+      - name: Build the game server with PyInstaller
+        if: runner.os != 'Linux'
+        working-directory: .
+        run: |
+          python -m pip install pyinstaller
+          python packing/pyinstaller/build_server.py --rust-client-only
+      - name: Test the game server
+        working-directory: .
+        run: python packing/pyinstaller/smoke_test.py packing/pyinstaller/dist/${{ matrix.server }}
       - name: Install Rust
         run: |
           rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
@@ -47,8 +87,31 @@ jobs:
       - name: Test
         run: cargo test --release --target ${{ matrix.target }}
       - name: Build
-        run: cargo build --release --target ${{ matrix.target }}
+        shell: bash
+        run: |
+          export BUBNBROS_SERVER_BINARY="$GITHUB_WORKSPACE/packing/pyinstaller/dist/${{ matrix.server }}"
+          cargo build --release --target ${{ matrix.target }}
+      - name: Package
+        shell: bash
+        run: |
+          # portable: the Rust client with the game server built in
+          name=bubbros-portable-${{ matrix.target }}
+          mkdir -p dist/$name
+          cp target/${{ matrix.target }}/release/${{ matrix.binary }} dist/$name/
+          cp README.md dist/$name/
+          # server-portable: the game server on its own (PyInstaller)
+          srv=bubbros-server-portable-${{ matrix.target }}
+          mkdir -p dist/$srv
+          cp ../packing/pyinstaller/dist/${{ matrix.server }} dist/$srv/
+          cd dist
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            7z a $name.zip $name; 7z a $srv.zip $srv
+          else
+            tar czf $name.tar.gz $name; tar czf $srv.tar.gz $srv
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: bubbros-client-${{ matrix.target }}
-          path: rust-client/target/${{ matrix.target }}/release/${{ matrix.binary }}
+          name: bubbros-${{ matrix.target }}
+          path: |
+            rust-client/dist/bubbros-portable-*.*
+            rust-client/dist/bubbros-server-portable-*.*

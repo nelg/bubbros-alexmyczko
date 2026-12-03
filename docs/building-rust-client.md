@@ -137,6 +137,36 @@ Gatekeeper because it is not signed: right-click it and choose **Open**
 the first time, or run `xattr -d com.apple.quarantine bubbros-client`.
 Building macOS binaries on Linux is not practical (it needs Apple's SDK).
 
+## The built-in server (play alone)
+
+The binaries built by the GitHub workflow carry the game server inside
+them, for the "play alone" mode (see `rust-client/README.md`).  The
+server is the Python game server packaged as a single executable with
+[PyInstaller](https://pyinstaller.org), which bundles a Python interpreter
+and all the game data.  PyInstaller only builds for the system it runs
+on, so the server is built on each platform before the client:
+
+```bash
+python3 -m pip install pyinstaller
+python3 packing/pyinstaller/build_server.py --rust-client-only
+python3 packing/pyinstaller/smoke_test.py packing/pyinstaller/dist/bubnbros-server
+cd rust-client
+BUBNBROS_SERVER_BINARY=$PWD/../packing/pyinstaller/dist/bubnbros-server \
+    cargo build --release
+```
+
+On Windows, use `bubnbros-server.exe` and set the variable with
+`set BUBNBROS_SERVER_BINARY=...` (cmd) or `$env:BUBNBROS_SERVER_BINARY="..."`
+(PowerShell).  Without the variable, the client is built without a server
+(about 1.5 MB instead of 25 MB) and play alone looks for a server program
+instead.  `--rust-client-only` leaves the Python clients and the Java
+applet out of the package; its web launcher then only offers the Rust
+client.
+
+The packaged server can also be used on its own: `bubnbros-server` plays
+`Levels.bin`, `bubnbros-server CompactLevels.py` another level set, and
+`bubnbros-server --web` starts the web launcher pages.
+
 ## Ready-made binaries
 
 The GitHub workflow `.github/workflows/rust-client.yml` builds the client
@@ -150,8 +180,10 @@ changes:
 | `aarch64-apple-darwin` | Macs with Apple Silicon |
 | `x86_64-apple-darwin` | Intel Macs |
 
-Each run keeps the binaries as downloadable *artifacts* (on the run's page
-under the repository's **Actions** tab).
+Each run also builds the stand-alone server (`bubbros-server-portable-<target>`)
+and puts it inside the client (`bubbros-portable-<target>`).  Each run
+keeps the binaries as downloadable *artifacts* (on the run's page under
+the repository's **Actions** tab).
 
 ## Troubleshooting
 
